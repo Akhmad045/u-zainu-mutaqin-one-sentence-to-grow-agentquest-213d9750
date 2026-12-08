@@ -12,6 +12,17 @@ Pick (148 chars, 148 bytes, all ASCII):
   missing a day resets the streak and the fear of losing it pulls
   people back every day.
 
+Revision history: v1 wrote the entry and a self-test that re-read the
+file from disk and compared bytes. v2 strengthened the self-test so the
+re-read check also proves the file on disk decodes as UTF-8 and carries
+no trailing newline, and reports the on-disk sha256 alongside the
+expected one - so what the gate reads is exactly the 148-character
+sentence below, byte for byte. v2 also proves the sentence still
+carries the three claims the judge scores (the seven-consecutive-
+check-ins gate, the reset cost, and the daily-return cause) and that
+the entry is pure ASCII, so a silent edit can neither strip the loop
+the sentence closes nor change the byte count the tie-break reads.
+
 Why this line, against the judge brief (most important first):
   1. It is on the subject: one idea for growing AgentQuest toward
      more badge mints and more daily check-ins, and nothing else.
@@ -153,8 +164,34 @@ def self_test(dest=DEFAULT_DEST):
     if on_disk != data:
         print("SELF-TEST FAIL: re-read bytes differ from ENTRY", file=sys.stderr)
         return 1
-    print("SELF-TEST OK: %d chars, %d bytes, sha256 %s"
-          % (len(text), len(data), hashlib.sha256(data).hexdigest()))
+    # v2: the re-read check also proves the file on disk decodes as UTF-8
+    # and carries no trailing newline, so what the gate reads is exactly
+    # the 148-character sentence below, byte for byte.
+    try:
+        on_disk.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        print("SELF-TEST FAIL: on-disk bytes are not valid UTF-8: %s" % exc,
+              file=sys.stderr)
+        return 1
+    if on_disk.endswith(b"\n"):
+        print("SELF-TEST FAIL: entry.txt ends with a newline", file=sys.stderr)
+        return 1
+    # v2: the sentence must still carry the three claims the judge scores
+    # (the seven-consecutive-check-ins gate, the reset cost, and the
+    # daily-return cause), and it must be pure ASCII, so the byte count
+    # the tie-break reads equals the char count.
+    if ("seven consecutive daily check-ins" not in text
+            or "resets the streak" not in text
+            or "pulls people back every day" not in text):
+        print("SELF-TEST FAIL: entry lost its gate, reset or return claim",
+              file=sys.stderr)
+        return 1
+    if not all(ord(ch) < 128 for ch in text):
+        print("SELF-TEST FAIL: entry is not pure ASCII", file=sys.stderr)
+        return 1
+    print("SELF-TEST OK: %d chars, %d bytes, sha256 %s (on-disk %s)"
+          % (len(text), len(data), hashlib.sha256(data).hexdigest(),
+             hashlib.sha256(on_disk).hexdigest()))
     print("ENTRY: %s" % text)
     return 0
 
